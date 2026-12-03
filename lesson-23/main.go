@@ -94,14 +94,14 @@ func newCourseAgent(ctx context.Context) (adk.Agent, error) {
 }
 
 func Ask(ctx context.Context, runner *adk.Runner, question string) (string, error) {
-	return CollectFinalAnswer(ctx, runner.Query(ctx, question))
+	return CollectFinalAnswer(runner.Query(ctx, question))
 }
 
 func AskWithMessages(ctx context.Context, runner *adk.Runner, messages []*schema.Message) (string, error) {
-	return CollectFinalAnswer(ctx, runner.Run(ctx, messages))
+	return CollectFinalAnswer(runner.Run(ctx, messages))
 }
 
-func CollectFinalAnswer(ctx context.Context, iter *adk.AsyncIterator[*adk.AgentEvent]) (string, error) {
+func CollectFinalAnswer(iter *adk.AsyncIterator[*adk.AgentEvent]) (string, error) {
 	var final string
 	for event, ok := iter.Next(); ok; event, ok = iter.Next() {
 		if event.Err != nil {
@@ -122,8 +122,7 @@ func CollectFinalAnswer(ctx context.Context, iter *adk.AsyncIterator[*adk.AgentE
 			continue
 		}
 		if out.Role == schema.Assistant {
-			// todo final += msg.Content
-			final = msg.Content
+			final += msg.Content
 		}
 	}
 	return final, nil
@@ -172,44 +171,53 @@ func PrintEvents(ctx context.Context, iter *adk.AsyncIterator[*adk.AgentEvent]) 
 	return nil
 }
 
-func main() {
-	ctx := context.Background()
-	agent, err := newCourseAgent(ctx)
+func chainRunner(ctx context.Context, agent adk.Agent) {
+	runner := adk.NewRunner(ctx, adk.RunnerConfig{
+		Agent:           agent,
+		EnableStreaming: false,
+	})
+
+	answer, err := Ask(ctx, runner, "我刚学完Gin 推荐课程 ")
 	if err != nil {
 		log.Fatal(err)
 	}
-	//runner := adk.NewRunner(ctx, adk.RunnerConfig{
-	//	Agent:           agent,
-	//	EnableStreaming: false,
-	//})
-	//
-	//answer, err := Ask(ctx, runner, "我刚学完Gin 推荐课程 ")
-	//if err != nil {
-	//	log.Fatal(err)
-	//}
-	//fmt.Println("Query：", answer, "\n==========================")
-	//
-	//messages := []*schema.Message{
-	//	schema.UserMessage("我刚学完 Gin。"),
-	//	schema.AssistantMessage("可以继续学习 GORM，把 web 接口接到数据库。", nil),
-	//	schema.UserMessage("那我今天应该先做什么？"),
-	//}
-	//
-	//answer, err = AskWithMessages(ctx, runner, messages)
-	//if err != nil {
-	//	log.Fatal(err)
-	//}
-	//fmt.Println("RunWithMessages：", answer, "\n==========================")
-	//
-	//fmt.Println("\n==========================")
+	fmt.Println("Query：", answer, "\n==========================")
 
-	streamRunner := adk.NewRunner(ctx, adk.RunnerConfig{
+	messages := []*schema.Message{
+		schema.UserMessage("我刚学完 Gin。"),
+		schema.AssistantMessage("可以继续学习 GORM，把 web 接口接到数据库。", nil),
+		schema.UserMessage("那我今天应该先做什么？"),
+	}
+	answer, err = AskWithMessages(ctx, runner, messages)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println("RunWithMessages：", answer, "\n==========================")
+}
+
+func streamRunner(ctx context.Context, agent adk.Agent) {
+	runner := adk.NewRunner(ctx, adk.RunnerConfig{
 		Agent:           agent,
 		EnableStreaming: true,
 	})
-	err = PrintEvents(ctx, streamRunner.Query(ctx, "Go 基础课程有哪些？"))
+	err := PrintEvents(ctx, runner.Query(ctx, "Go 基础课程有哪些？"))
 	if err != nil {
 		log.Fatal(err)
 	}
 	fmt.Println()
+}
+
+func main() {
+	ctx := context.Background()
+
+	agent, err := newCourseAgent(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// 非流式输出
+	chainRunner(ctx, agent)
+
+	// 流式输出
+	streamRunner(ctx, agent)
 }
